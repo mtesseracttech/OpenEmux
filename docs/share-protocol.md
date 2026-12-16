@@ -428,6 +428,13 @@ sender only sends fields that have a value. Each is at most 512 characters
 (`notes` 4000); a receiver ignores unknown keys and non-string values, trims
 what is longer, and only fills the fields it has empty for that game.
 
+**Play time** (`metadata.playtime_seconds`). The whole seconds the sender has
+played the game, sent only when above 0 and never in a game sent as its saves
+alone. A receiver ignores anything but a non-negative integer, and gives the
+value only to a game this transfer placed (a new ROM, or one kept beside its
+own) that has no play time of its own there. A game it already had keeps its
+own time: merging the two devices' play time is not defined yet (issue 1336).
+
 **Item:**
 
 | Field | Type | Notes |

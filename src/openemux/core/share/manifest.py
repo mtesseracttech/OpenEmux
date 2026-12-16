@@ -226,7 +226,7 @@ def state_core(state_path, console_states, effective):
     return effective["core"], effective["version"]
 
 
-def _metadata(rom_path, config, playlists, catalog, game_info=None):
+def _metadata(rom_path, config, playlists, catalog, game_info=None, play_history=None):
     metadata = {}
     # What the user knows about the game (issue 1023): only the fields that
     # have a value, cleaned and capped as the store keeps them.
@@ -244,6 +244,11 @@ def _metadata(rom_path, config, playlists, catalog, game_info=None):
     shader = config.get_rom_shader_override(rom_path)
     if shader:
         metadata["shader"] = shader
+    # Whole seconds played here (issue 1336). The receiver only gives it to a
+    # game it did not have; merging two devices' time waits on that issue.
+    seconds = int(play_history.play_seconds(rom_path)) if play_history is not None else 0
+    if seconds > 0:
+        metadata["playtime_seconds"] = seconds
     return metadata
 
 
@@ -349,11 +354,13 @@ def _sha256(path, on_bytes, cancel):
 
 def build_manifest(roms, *, roms_dir, states_dir, catalog, resolve_core, config, playlists=None,
                    hash_limit=HASH_LIMIT, on_progress=None, cancel=None, game_info=None,
-                   save_cards=None, saves_only=()):
+                   save_cards=None, saves_only=(), play_history=None):
     """The manifest for ``roms``, the source of every item, and what was left out.
 
     ``game_info`` is the sender's ``MetadataStore``: each game's metadata
-    travels in ``metadata.info`` (issue 1023). ``save_cards(rom_path)`` lists
+    travels in ``metadata.info`` (issue 1023). ``play_history`` is its
+    ``PlayHistory``: a game's play time travels in
+    ``metadata.playtime_seconds`` (issue 1336). ``save_cards(rom_path)`` lists
     a game's saves not named after it (``VmuCardStore.card_paths``: a
     Dreamcast memory card, issue 1213).
 
@@ -424,7 +431,9 @@ def build_manifest(roms, *, roms_dir, states_dir, catalog, resolve_core, config,
         game_id = f"g{len(built.manifest['games']) + 1}"
         game = {"id": game_id, "console": console, "title": rom.get("name") or unit.main.stem, "items": []}
         built.keys[game_id] = str(unit.main)
-        metadata = None if only_saves else _metadata(rom["path"], config, playlists, catalog, game_info)
+        metadata = None if only_saves else _metadata(
+            rom["path"], config, playlists, catalog, game_info, play_history
+        )
         if metadata:
             game["metadata"] = metadata
         if only_saves:

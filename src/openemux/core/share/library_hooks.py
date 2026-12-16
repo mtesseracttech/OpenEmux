@@ -8,7 +8,8 @@ from openemux.core.share.receive import LibraryHooks
 
 
 class ManagerLibraryHooks(LibraryHooks):
-    def __init__(self, playlists, config, game_info=None, on_game_info=None, save_cards=None):
+    def __init__(self, playlists, config, game_info=None, on_game_info=None, save_cards=None,
+                 play_history=None, dispatch=None):
         self.playlists = playlists
         self.config = config
         #: The Dreamcast card store (issue 1213), told of a received card.
@@ -17,6 +18,11 @@ class ManagerLibraryHooks(LibraryHooks):
         #: ``on_game_info(rom_path)`` after a game's info changed, so the
         #: library can show it (called from the transfer's thread).
         self.on_game_info = on_game_info
+        #: The app's ``PlayHistory`` (issue 1336). It has no lock and the UI
+        #: reads it, so ``dispatch(func, *args)`` runs the write on the UI's
+        #: thread; without one it runs here.
+        self.play_history = play_history
+        self.dispatch = dispatch
 
     def set_favorite(self, rom_path):
         # Adds only: a game the receiver already has and did not favorite
@@ -43,3 +49,17 @@ class ManagerLibraryHooks(LibraryHooks):
     def link_save_card(self, rom_path, card_path):
         if self.save_cards is not None:
             self.save_cards.link(str(rom_path), card_path)
+
+    def set_play_time(self, rom_path, seconds):
+        if self.play_history is None:
+            return
+        if self.dispatch is None:
+            self._set_play_time(str(rom_path), seconds)
+        else:
+            self.dispatch(self._set_play_time, str(rom_path), seconds)
+
+    def _set_play_time(self, rom_path, seconds):
+        # A game with time of its own keeps it: the merge waits on issue 1336.
+        if self.play_history.play_seconds(rom_path) > 0:
+            return
+        self.play_history.update_many({rom_path: {"play_seconds": float(seconds)}})

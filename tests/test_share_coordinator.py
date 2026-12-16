@@ -387,6 +387,13 @@ class SendTests(WindowCase):
         self.assertEqual(report.missing, [{"title": "Alien", "console": "XX", "reason": "unsupported_console",
                                           "excluded": True}])
 
+    def test_the_game_carries_the_windows_play_time(self):
+        # Issue 1336: whole seconds from the window's PlayHistory.
+        with mock.patch.object(self.win.play_history, "play_seconds", return_value=5400.5):
+            self.share.send(peer(), [self.rom()], set(), self.listener)
+        _target, built, _callbacks = self.service.sent
+        self.assertEqual(built.manifest["games"][0]["metadata"]["playtime_seconds"], 5400)
+
     def test_a_cancel_while_hashing_never_offers(self):
         rom = self.rom()
 
@@ -543,6 +550,13 @@ class ReceiveTests(WindowCase):
         self.assertIs(used_plan, plan)
         self.assertIs(hooks.playlists, self.win.playlist_manager)
         self.assertIs(hooks.game_info, self.win.game_metadata)
+        # A received game's play time is written on the UI's thread (issue 1336).
+        self.assertIs(hooks.play_history, self.win.play_history)
+        self.assertEqual(hooks.dispatch, self.share._dispatch)
+        with mock.patch.object(self.win.play_history, "update_many") as update:
+            hooks.set_play_time("/roms/SFC/Absent.sfc", 5400)
+            self.pump()
+        update.assert_called_once_with({"/roms/SFC/Absent.sfc": {"play_seconds": 5400.0}})
         with mock.patch.object(self.win.metadata, "refresh_rom") as refresh:
             hooks.on_game_info("/roms/SFC/Game.sfc")
             self.pump()

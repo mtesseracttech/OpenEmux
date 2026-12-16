@@ -12693,6 +12693,46 @@ stands in for the other device; multicast may not cross the container.
   `NSLocalNetworkUsageDescription` and `NSBonjourServices` with `_openemux._tcp`.
 - **Check:** human only; `plutil -p OpenEmux.app/Contents/Info.plist | grep -A2 -E "NSLocalNetwork|NSBonjour"`.
 
+### RT-2635 — A game shared to a device that didn't have it brings its play time
+- **Area:** Share nearby (desktop)
+- **Mode:** MANUAL (pipeline variant by address)
+- **Preconditions:** Two throwaway homes (or devices) A and B with the demo library. A synthetic SFC
+  game exists only on A, and A has play time for it (play it, or set its `play_seconds` in A's
+  `play_history.json` to `5400` before starting the app).
+- **Steps:**
+  1. On A, send the game to B with "Share Nearby…" and accept it on B.
+  2. On B, open the game's "Game details".
+  3. On B, play the game for a little over a minute, quit, and open "Game details" again.
+- **Expected:** 2: "Never played", since the game was never launched on B; its play time is kept
+  (a smart collection with a "Play time" rule already counts it). 3: the time shown is A's time
+  plus B's session ("1 h 31 min played" for 5400 seconds and one minute).
+- **Check:** human only, or `python3 -c 'import json,sys; print(json.load(open(sys.argv[1])))'
+  <B's play_history.json>` after step 1 shows `play_seconds: 5400.0` and `play_count: 0` for the
+  game's path. The logic is in `tests/test_share_manifest.py`, `tests/test_share_receive.py`
+  (`MetadataTests`) and `tests/test_share_library_hooks.py` (`PlayTimeTests`).
+
+### RT-2636 — A game the receiver already had keeps its own play time
+- **Area:** Share nearby (desktop)
+- **Mode:** AUTO-SUITE
+- **Preconditions:** A and B both have the same game, each with its own play time.
+- **Steps:**
+  1. Send the game from A to B and accept.
+- **Expected:** B's play time for the game is unchanged. A received value is applied only to a
+  game the transfer placed (a new ROM, or one kept beside B's own) that has no play time on B.
+  Adding the two devices' time together is pending in issue 1336.
+- **Check:** `tests/test_share_receive.py` (`MetadataTests`) and
+  `tests/test_share_library_hooks.py` (`PlayTimeTests`).
+
+### RT-2637 — Saves sent alone carry no play time
+- **Area:** Share nearby (desktop)
+- **Mode:** AUTO-SUITE
+- **Preconditions:** A game with play time and a battery save on A.
+- **Steps:**
+  1. On A, use "Send Saves Nearby…" for the game.
+- **Expected:** The offer's game carries only its saves and the `match`; no `metadata`, so no
+  `playtime_seconds`.
+- **Check:** `tests/test_share_manifest.py` (`test_a_saves_only_game_carries_its_saves_and_a_match`).
+
 ## Android — Share nearby
 
 The Android app's screens for Share nearby (#591, epic #586): the entry points, the "Share

@@ -288,6 +288,7 @@ class ShareCoordinator:
             resolve_core=win.runtime_manager.retroarch_launcher.resolve_core_path,
             config=self.config, playlists=win.playlist_manager,
             game_info=getattr(win, "game_metadata", None),
+            play_history=getattr(win, "play_history", None),
             save_cards=self._save_cards(), **kwargs,
         )
 
@@ -528,6 +529,8 @@ class ShareCoordinator:
             getattr(self.win, "game_metadata", None),
             on_game_info=lambda path: self._dispatch(self._show_game_info, path),
             save_cards=getattr(self.config, "vmu_cards", None),
+            play_history=getattr(self.win, "play_history", None),
+            dispatch=self._dispatch,
         )
         shader_ids = [shader_id for shader_id, _label in self.win.shader_catalog.get_options(show_all=True)]
         # Registered first: a transfer with nothing to upload ends inside accept().

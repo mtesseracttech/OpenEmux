@@ -50,6 +50,9 @@ class RecordingHooks(LibraryHooks):
     def link_save_card(self, rom_path, card_path):
         self.calls.append(("card", rom_path.name, card_path.name))
 
+    def set_play_time(self, rom_path, seconds):
+        self.calls.append(("play_time", rom_path.name, seconds))
+
 
 class Body:
     """An upload body; ``at_end`` runs when the last byte has been read."""
@@ -222,6 +225,25 @@ class MetadataTests(ReceiveTestCase):
         self.receive_all(self.transfer(self.full_game({"info": ["developer"]})))
         self.assertEqual(self.hooks.calls, [])
 
+    def test_a_new_rom_gets_the_senders_play_time(self):
+        self.receive_all(self.transfer(self.full_game({"playtime_seconds": 5400})))
+        self.assertEqual(self.hooks.calls, [("play_time", "Game.sfc", 5400)])
+
+    def test_play_time_that_is_not_a_positive_integer_is_ignored(self):
+        for value in (0, -5, 1.5, "5400", True, None, [1]):
+            with self.subTest(value=value):
+                self.hooks.calls.clear()
+                self.lib = temp_library(self)
+                self.catalog = make_catalog(self.lib.root / "cores", {"snes9x": ("Snes9x", "1.62.3")})
+                self.receive_all(self.transfer(self.full_game({"playtime_seconds": value})))
+                self.assertEqual(self.hooks.calls, [])
+
+    def test_an_existing_rom_keeps_its_own_play_time(self):
+        # Merging the two devices' time waits on issue 1336.
+        self.lib.file("roms/SFC/Game.sfc", DATA["r"])
+        self.receive_all(self.transfer(self.full_game({"playtime_seconds": 5400})), "stc")
+        self.assertEqual(self.hooks.calls, [])
+
     def test_a_replaced_rom_gets_none(self):
         self.lib.file("roms/SFC/Game.sfc", b"older", mtime=1)
         transfer = self.transfer(self.full_game(self.METADATA), plan_kwargs={"overrides": {"r": "newest"}})
@@ -242,6 +264,7 @@ class MetadataTests(ReceiveTestCase):
         self.assertIsNone(hooks.set_shader("x", "SFC", "crt"))
         self.assertIsNone(hooks.set_game_info("x", {"developer": "Square"}))
         self.assertIsNone(hooks.link_save_card("x", Path("y.A1.bin")))
+        self.assertIsNone(hooks.set_play_time("x", 5400))
         plan = plan_receive(manifest(game([])), roms_dir=self.lib.roms, states_dir=self.lib.states,
                             catalog=self.catalog)
         self.assertIsInstance(IncomingTransfer("o", plan, catalog=self.catalog).hooks, LibraryHooks)

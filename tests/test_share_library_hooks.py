@@ -62,3 +62,43 @@ class ManagerLibraryHooksTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlayTimeTests(unittest.TestCase):
+    """A received game's play time (issue 1336)."""
+
+    def setUp(self):
+        from openemux.core.play_history import PlayHistory
+
+        import tempfile
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.history = PlayHistory(Path(directory.name) / "play_history.json")
+        self.path = Path("/roms/SFC/Game.sfc")
+
+    def test_a_game_with_no_time_gets_the_senders(self):
+        hooks = ManagerLibraryHooks(mock.Mock(), mock.Mock(), play_history=self.history)
+        hooks.set_play_time(self.path, 5400)
+        self.assertEqual(self.history.play_seconds(str(self.path)), 5400.0)
+        self.assertEqual(self.history.play_count(str(self.path)), 0)
+
+    def test_a_game_with_time_of_its_own_keeps_it(self):
+        self.history.record_play_time(str(self.path), 60)
+        hooks = ManagerLibraryHooks(mock.Mock(), mock.Mock(), play_history=self.history)
+        hooks.set_play_time(self.path, 5400)
+        self.assertEqual(self.history.play_seconds(str(self.path)), 60.0)
+
+    def test_the_write_runs_where_dispatch_says(self):
+        queued = []
+        hooks = ManagerLibraryHooks(mock.Mock(), mock.Mock(), play_history=self.history,
+                                    dispatch=lambda func, *args: queued.append((func, args)))
+        hooks.set_play_time(self.path, 5400)
+        self.assertEqual(self.history.play_seconds(str(self.path)), 0.0)
+        func, args = queued.pop()
+        func(*args)
+        self.assertEqual(self.history.play_seconds(str(self.path)), 5400.0)
+
+    def test_without_a_history_nothing_happens(self):
+        dispatch = mock.Mock()
+        ManagerLibraryHooks(mock.Mock(), mock.Mock(), dispatch=dispatch).set_play_time(self.path, 5400)
+        dispatch.assert_not_called()

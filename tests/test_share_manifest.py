@@ -267,6 +267,16 @@ class BuildTests(ManifestTestCase):
         store.get.return_value = {}
         self.assertNotIn("metadata", self.build([rom], game_info=store).manifest["games"][0])
 
+    def test_the_play_time_travels_in_whole_seconds(self):
+        rom = self.lib.rom("SFC", "Game.sfc")
+        history = mock.Mock()
+        history.play_seconds.return_value = 5400.7
+        built = self.build([rom], play_history=history)
+        self.assertEqual(built.manifest["games"][0]["metadata"], {"playtime_seconds": 5400})
+        history.play_seconds.assert_called_once_with(rom["path"])
+        history.play_seconds.return_value = 0.4
+        self.assertNotIn("metadata", self.build([rom], play_history=history).manifest["games"][0])
+
     def test_excluded_games(self):
         cue = self.lib.cue_game("PS", "Broken")
         (self.lib.roms / "PS" / "Track 1.bin").unlink()
@@ -331,7 +341,10 @@ class SavesOnlyBuildTests(ManifestTestCase):
         rom = self.lib.rom("SFC", "Game.sfc", b"rom")
         self.lib.file("roms/SFC/Game.srm", b"save")
         self.lib.file("roms/SFC/covers/Game.png", PNG_BYTES)
-        built = self.build([rom], saves_only=[rom["path"]])
+        # Play time stays behind too, until issue 1336 settles how it merges.
+        history = mock.Mock()
+        history.play_seconds.return_value = 5400.0
+        built = self.build([rom], saves_only=[rom["path"]], play_history=history)
         game = built.manifest["games"][0]
         self.assertEqual(game["match"], {"name": "Game.sfc", "size": 3, "sha256": self.sha(b"rom")})
         self.assertNotIn("metadata", game)

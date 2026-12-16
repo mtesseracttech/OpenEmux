@@ -84,6 +84,9 @@ class LibraryHooks:
     def link_save_card(self, rom_path, card_path):
         """A Dreamcast game's memory card arrived beside it (issue 1213)."""
 
+    def set_play_time(self, rom_path, seconds):
+        """The sender's play time, for a game this transfer placed (issue 1336)."""
+
 
 class _Cancelled(Exception):
     pass
@@ -538,6 +541,11 @@ class IncomingTransfer:
         shader = metadata.get("shader")
         if isinstance(shader, str) and self.shader_ids is not None and shader in self.shader_ids:
             self.hooks.set_shader(path, game.console, shader)
+        # Only a game placed by this transfer, so it was never played (or
+        # running) here: merging two devices' play time waits on issue 1336.
+        seconds = metadata.get("playtime_seconds")
+        if type(seconds) is int and seconds > 0:
+            self.hooks.set_play_time(path, seconds)
 
 
 class _Hashing:
